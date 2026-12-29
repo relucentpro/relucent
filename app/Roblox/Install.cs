@@ -14,6 +14,7 @@ namespace Relucent
         public const string PlayerExe = "RobloxPlayerBeta.exe";
         const string PlayerDll = "RobloxPlayerBeta.dll";
         const string Publisher = "Roblox Corporation";
+        const string LibraryPublisher = "Microsoft Corporation";
 
         public static readonly string Root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox");
@@ -38,13 +39,14 @@ namespace Relucent
             int modified = 0;
             foreach (string folder in GetInstalledCopies())
             {
-                if (IsOriginal(folder))
+                string changedFile = FindChangedFile(folder);
+                if (changedFile == null)
                 {
                     original = folder;
                     break;
                 }
                 modified++;
-                Files.Log("Skipped a changed copy of Roblox: " + Path.GetFileName(folder));
+                Files.Log("Skipped a changed copy of Roblox: " + Path.GetFileName(folder) + " (" + changedFile + ")");
             }
             Folder = original;
             Version = original == null ? "" : GetVersion(original).ToString();
@@ -82,11 +84,27 @@ namespace Relucent
             return System.Version.TryParse(text.Replace(" ", "").Replace(',', '.'), out version) ? version : new Version();
         }
 
-        static bool IsOriginal(string folder)
+        static string FindChangedFile(string folder)
         {
-            return Directory.GetFiles(folder, "*.dll").Concat(Directory.GetFiles(folder, "*.exe")).All(Signature.IsValid)
-                && GetSigner(Path.Combine(folder, PlayerExe)) == Publisher
-                && GetSigner(Path.Combine(folder, PlayerDll)) == Publisher;
+            if (!File.Exists(Path.Combine(folder, PlayerDll))) return PlayerDll;
+            string changed = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(file => HasExtension(file, ".exe") || HasExtension(file, ".dll"))
+                .FirstOrDefault(file => !IsTrusted(file));
+            return changed == null ? null : changed.Substring(folder.Length + 1);
+        }
+
+        static bool IsTrusted(string file)
+        {
+            if (!Signature.IsValid(file)) return false;
+            string name = Path.GetFileName(file);
+            string signer = GetSigner(file);
+            bool isPlayer = name.Equals(PlayerExe, StringComparison.OrdinalIgnoreCase) || name.Equals(PlayerDll, StringComparison.OrdinalIgnoreCase);
+            return signer == Publisher || signer == LibraryPublisher && !isPlayer;
+        }
+
+        static bool HasExtension(string file, string extension)
+        {
+            return file.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
         }
 
         static string GetSigner(string file)

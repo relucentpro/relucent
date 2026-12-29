@@ -20,6 +20,7 @@ namespace Relucent
         static readonly Random random = new Random();
         static readonly Queue<Job> queue = new Queue<Job>();
         static CancellationTokenSource cancellation;
+        static Job current;
 
         public static event Action Changed;
         public static event Action<Account, RobloxError> Failed;
@@ -51,9 +52,17 @@ namespace Relucent
 
         public static void Stop()
         {
-            foreach (Job job in queue) job.Account.Step = "";
-            queue.Clear();
+            ClearQueue();
             if (cancellation != null) cancellation.Cancel();
+        }
+
+        public static void Remove(ICollection<Account> accounts)
+        {
+            List<Job> remaining = queue.Where(j => !accounts.Contains(j.Account)).ToList();
+            if (remaining.Count == queue.Count) return;
+            ClearQueue();
+            foreach (Job job in remaining) AddToQueue(job);
+            UpdateProgress();
         }
 
         public static void CleanUp()
@@ -65,21 +74,20 @@ namespace Relucent
 
         static async Task Enqueue(IEnumerable<Job> jobs)
         {
-            foreach (Job job in jobs.Where(j => queue.All(queued => queued.Account != j.Account)).ToList())
+            if (cancellation == null || cancellation.IsCancellationRequested) cancellation = new CancellationTokenSource();
+            foreach (Job job in jobs.Where(j => !IsWaiting(j.Account)).ToList())
             {
-                queue.Enqueue(job);
+                job.Cancellation = cancellation.Token;
                 job.Account.Error = "";
-                job.Account.Step = "Waiting";
+                AddToQueue(job);
             }
-            Total = Done + queue.Count;
-            RaiseChanged();
+            UpdateProgress();
             if (!Busy) await ProcessQueue();
         }
 
         static async Task ProcessQueue()
         {
             Busy = true;
-            cancellation = new CancellationTokenSource();
             RaiseChanged();
             try
             {
@@ -90,15 +98,20 @@ namespace Relucent
                 }
                 while (queue.Count > 0)
                 {
-                    bool started = await Start(queue.Dequeue());
+                    current = queue.Dequeue();
+                    CancellationToken token = current.Cancellation;
+                    bool started = await Start(current);
+                    current = null;
                     Done++;
-                    Total = Done + queue.Count;
-                    RaiseChanged();
-                    if (started && queue.Count > 0) await Wait(Preferences.LaunchDelay);
+                    UpdateProgress();
+                    if (!started) await Task.Run(() => RobloxSettings.Revert());
+                    else if (queue.Count > 0) await Wait(Preferences.LaunchDelay, token);
                 }
             }
             finally
             {
+                ClearQueue();
+                current = null;
                 Busy = false;
                 Done = 0;
                 Total = 0;
@@ -115,14 +128,19 @@ namespace Relucent
                 return false;
             }
             if (MultiInstance.Acquire()) return true;
-            if (!await ConfirmCloseRoblox()) return false;
-            await Clients.CloseOthers();
+            if (!MultiInstance.FilesInUse || Clients.HasOthers)
+            {
+                if (!await ConfirmCloseRoblox()) return false;
+                await Clients.CloseOthers();
+            }
             for (int attempt = 0; attempt < 10; attempt++)
             {
                 if (MultiInstance.Acquire()) return true;
                 await Task.Delay(300);
             }
-            Fail(null, "Roblox is still open. Close it and try again.");
+            Fail(null, MultiInstance.FilesInUse
+                ? "Roblox's login files are in use. Close other Roblox windows and account tools, then try again."
+                : "Roblox is still open. Close it and try again.");
             return false;
         }
 
@@ -141,13 +159,14 @@ namespace Relucent
                     account.Step = "Signing in";
                     link = Target.BuildPlayerLink(await Api.GetTicket(account), batch.GetTarget(), trackerId);
                 }
-                if (cancellation.IsCancellationRequested) return false;
+                if (job.Cancellation.IsCancellationRequested || !AccountStore.Accounts.Contains(account)) return false;
 
                 account.Step = "Starting Roblox";
                 Client client = await StartClient(account, batch.Game, link, trackerId);
+                if (client == null) return false;
                 await WaitUntilReady(client);
                 await Task.Run(() => RobloxSettings.Revert());
-                account.Step = "";
+                ClearStep(account);
                 if (client.Stage == Stage.Refused)
                 {
                     await Clients.Close(client);
@@ -155,7 +174,7 @@ namespace Relucent
                 }
 
                 bool othersWaiting = queue.Any(j => j.Batch == batch);
-                if (batch.SameServer && batch.ServerId == null && othersWaiting) await FindServer(batch, client);
+                if (batch.SameServer && batch.ServerId == null && othersWaiting) await FindServer(batch, client, job.Cancellation);
                 return true;
             }
             catch (RobloxError error)
@@ -168,9 +187,14 @@ namespace Relucent
             {
                 Fail(account, "Windows couldn't start Roblox: " + error.Message);
             }
+            catch (Exception error)
+            {
+                Files.Log(error.ToString());
+                Fail(account, "Something went wrong. The details are in relucent.log.");
+            }
             finally
             {
-                account.Step = "";
+                ClearStep(account);
             }
             return false;
         }
@@ -186,6 +210,7 @@ namespace Relucent
                 RobloxSettings.Backup();
                 if (usesSaver) RobloxSettings.Apply(Preferences.FrameRate, Preferences.LowGraphics, bounds, Install.Folder);
             });
+            if (!AccountStore.Accounts.Contains(account)) return null;
 
             var client = new Client(account, game, trackerId, DateTime.UtcNow)
             {
@@ -193,6 +218,8 @@ namespace Relucent
                 Slot = slot,
                 WindowMoved = bounds != null
             };
+            account.LastUsed = client.Started;
+            AccountStore.Save();
             var startInfo = new ProcessStartInfo(Path.Combine(Install.Folder, Install.PlayerExe), link)
             {
                 UseShellExecute = false,
@@ -203,9 +230,7 @@ namespace Relucent
                 client.ProcessId = process.Id;
                 client.ProcessStartTime = process.StartTime.ToFileTimeUtc();
             }
-            account.LastUsed = client.Started;
             Clients.Add(client);
-            AccountStore.Save();
             return client;
         }
 
@@ -219,12 +244,12 @@ namespace Relucent
             await Task.Delay(StartInterval);
         }
 
-        static async Task FindServer(Batch batch, Client first)
+        static async Task FindServer(Batch batch, Client first, CancellationToken token)
         {
             if (batch.Game == null || !batch.Game.Target.IsPublicGame) return;
             for (int attempt = 0; attempt < JoinAttempts; attempt++)
             {
-                if (first.Joined.IsCompleted || !Clients.Open.Contains(first) || cancellation.IsCancellationRequested) break;
+                if (first.Joined.IsCompleted || !Clients.Open.Contains(first) || token.IsCancellationRequested) break;
                 await Task.Delay(JoinInterval);
                 first.ReadLog();
             }
@@ -232,15 +257,37 @@ namespace Relucent
             batch.PlaceId = first.PlaceId;
         }
 
-        static async Task Wait(int seconds)
+        static async Task Wait(int seconds, CancellationToken token)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(seconds), cancellation.Token);
+                await Task.Delay(TimeSpan.FromSeconds(seconds), token);
             }
             catch (TaskCanceledException)
             {
             }
+        }
+
+        static void AddToQueue(Job job)
+        {
+            queue.Enqueue(job);
+            job.Account.Step = "Waiting";
+        }
+
+        static void ClearQueue()
+        {
+            foreach (Job job in queue) job.Account.Step = "";
+            queue.Clear();
+        }
+
+        static bool IsWaiting(Account account)
+        {
+            return queue.Any(j => j.Account == account);
+        }
+
+        static void ClearStep(Account account)
+        {
+            account.Step = IsWaiting(account) ? "Waiting" : "";
         }
 
         static long CreateTrackerId()
@@ -262,7 +309,14 @@ namespace Relucent
         static void Fail(Account account, string message)
         {
             Files.Log(message);
+            if (account != null) account.Error = GetShortMessage(ErrorKind.Refused);
             if (Failed != null) Failed(account, new RobloxError(ErrorKind.Refused, message));
+        }
+
+        static void UpdateProgress()
+        {
+            Total = Done + queue.Count + (current == null ? 0 : 1);
+            RaiseChanged();
         }
 
         static void RaiseChanged()
@@ -290,6 +344,7 @@ namespace Relucent
             public Batch Batch;
             public string Link;
             public long TrackerId;
+            public CancellationToken Cancellation;
         }
     }
 }

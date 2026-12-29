@@ -32,6 +32,11 @@ namespace Relucent
 
         public static bool SlowPolling { get; set; }
 
+        public static bool HasOthers
+        {
+            get { return GetUntracked(Native.GetProcesses(Install.PlayerExe)).Count > 0; }
+        }
+
         public static long Memory
         {
             get { return Open.Sum(c => c.Memory); }
@@ -179,7 +184,7 @@ namespace Relucent
                 { "game", c.Game == null ? null : c.Game.ToJson() }
             });
             var data = new Dictionary<string, object> { { "open", open.ToList() } };
-            Files.Write(Files.GetPath(SessionFile), Encoding.UTF8.GetBytes(Json.Serialize(data)));
+            Files.TryWrite(Files.GetPath(SessionFile), Encoding.UTF8.GetBytes(Json.Serialize(data)));
         }
 
         static async Task CloseAsync(Client client)

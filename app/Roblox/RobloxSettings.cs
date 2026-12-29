@@ -45,6 +45,7 @@ namespace Relucent
         static string flagsFile;
         static string originalFlags;
         static string appliedFlags;
+        static bool reverted = true;
 
         public static void Load()
         {
@@ -60,6 +61,7 @@ namespace Relucent
             flagsFile = Json.Get(data, "flagsFile") as string;
             originalFlags = Json.Get(data, "flagsBefore") as string;
             appliedFlags = Json.Get(data, "flagsNow") as string;
+            reverted = false;
         }
 
         public static void Backup()
@@ -103,7 +105,7 @@ namespace Relucent
             {
                 EditSettings((setting, current) =>
                 {
-                    setting.Original = current;
+                    if (reverted || setting.Original == null) setting.Original = current;
                     string value;
                     if (!values.TryGetValue(setting, out value)) return current;
                     if (!setting.Applied.Contains(value)) setting.Applied.Add(value);
@@ -113,18 +115,18 @@ namespace Relucent
             }
         }
 
-        public static void Revert(bool windowMoved = true)
+        public static bool Revert(bool windowMoved = true)
         {
             lock (fileLock)
             {
-                EditSettings((setting, current) =>
+                reverted = EditSettings((setting, current) =>
                 {
                     if (setting.Original == null) return current;
                     if (!setting.IsWindowPlacement) return setting.Applied.Contains(current) ? setting.Original : current;
                     if (!windowMoved) setting.Original = current;
                     return setting.Original;
                 });
-                RevertFlags();
+                return RevertFlags() && reverted;
             }
         }
 
@@ -132,14 +134,17 @@ namespace Relucent
         {
             lock (fileLock)
             {
-                Revert();
+                if (!Revert()) return;
                 foreach (Setting setting in Settings)
                 {
                     setting.Original = null;
                     setting.Applied.Clear();
                 }
                 string undoPath = Files.GetPath(UndoFile);
-                foreach (string file in new[] { undoPath, undoPath + ".old" }.Where(File.Exists)) File.Delete(file);
+                Retry(() =>
+                {
+                    foreach (string file in new[] { undoPath, undoPath + ".old" }.Where(File.Exists)) File.Delete(file);
+                });
             }
         }
 
@@ -152,12 +157,12 @@ namespace Relucent
                 .FirstOrDefault();
         }
 
-        static void EditSettings(Func<Setting, string, string> edit)
+        static bool EditSettings(Func<Setting, string, string> edit)
         {
-            string file = FindSettingsFile();
-            if (file == null) return;
-            Retry(() =>
+            return Retry(() =>
             {
+                string file = FindSettingsFile();
+                if (file == null) return;
                 string before = Latin1.GetString(File.ReadAllBytes(file));
                 bool isComplete = backup == null || before.TrimEnd().EndsWith("</roblox>");
                 string after = isComplete ? before : Latin1.GetString(backup);
@@ -178,10 +183,11 @@ namespace Relucent
 
         static void WriteFlags(string file)
         {
+            if (flagsFile != null) return;
             Retry(() =>
             {
+                if (flagsFile == null) originalFlags = File.Exists(file) ? File.ReadAllText(file) : null;
                 flagsFile = file;
-                originalFlags = File.Exists(file) ? File.ReadAllText(file) : null;
                 Dictionary<string, object> flags = ParseFlags(originalFlags);
                 foreach (var flag in LowGraphicsFlags) flags[flag.Key] = flag.Value;
                 appliedFlags = Json.Serialize(flags);
@@ -191,10 +197,10 @@ namespace Relucent
             });
         }
 
-        static void RevertFlags()
+        static bool RevertFlags()
         {
-            if (flagsFile == null) return;
-            Retry(() =>
+            if (flagsFile == null) return true;
+            bool restored = Retry(() =>
             {
                 if (!File.Exists(flagsFile) || File.ReadAllText(flagsFile) != appliedFlags) return;
                 if (originalFlags != null)
@@ -206,10 +212,12 @@ namespace Relucent
                 File.Delete(flagsFile);
                 if (Directory.GetFileSystemEntries(folder).Length == 0) Directory.Delete(folder);
             });
+            if (!restored) return false;
             flagsFile = null;
             originalFlags = null;
             appliedFlags = null;
-            SaveUndoFile();
+            Retry(SaveUndoFile);
+            return true;
         }
 
         static Dictionary<string, object> ParseFlags(string text)
@@ -237,14 +245,14 @@ namespace Relucent
             Files.Write(Files.GetPath(UndoFile), Encoding.UTF8.GetBytes(Json.Serialize(data)));
         }
 
-        static void Retry(Action action)
+        static bool Retry(Action action)
         {
             for (int attempt = 1; attempt <= WriteAttempts; attempt++)
             {
                 try
                 {
                     action();
-                    return;
+                    return true;
                 }
                 catch (IOException error)
                 {
@@ -253,10 +261,11 @@ namespace Relucent
                 catch (UnauthorizedAccessException error)
                 {
                     Files.Log("Roblox's settings can't be changed: " + error.Message);
-                    return;
+                    return false;
                 }
                 if (attempt < WriteAttempts) Thread.Sleep(80);
             }
+            return false;
         }
 
         sealed class Setting

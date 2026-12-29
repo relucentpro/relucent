@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace Relucent
@@ -14,6 +16,8 @@ namespace Relucent
         static readonly List<string> createdFiles = new List<string>();
         static Mutex mutex;
 
+        public static bool FilesInUse { get; private set; }
+
         public static bool Acquire()
         {
             if (mutex != null) return true;
@@ -23,37 +27,62 @@ namespace Relucent
             }
             catch (WaitHandleCannotBeOpenedException)
             {
+                FilesInUse = false;
                 return false;
             }
             string folder = Path.Combine(Install.Root, "LocalStorage");
-            Directory.CreateDirectory(folder);
-            foreach (string file in LoginFiles) LockFile(Path.Combine(folder, file));
-            return true;
+            FilesInUse = !LoginFiles.All(file => LockFile(Path.Combine(folder, file)));
+            if (FilesInUse) Release();
+            return !FilesInUse;
         }
 
         public static void Release()
         {
             if (mutex == null) return;
             foreach (FileStream file in lockedFiles) file.Dispose();
-            foreach (string file in createdFiles) File.Delete(file);
+            foreach (string file in createdFiles) DeleteFile(file);
             lockedFiles.Clear();
             createdFiles.Clear();
             mutex.Dispose();
             mutex = null;
         }
 
-        static void LockFile(string path)
+        static bool LockFile(string path)
         {
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
                 bool isNew = !File.Exists(path);
                 lockedFiles.Add(new FileStream(path, FileMode.OpenOrCreate, FileAccess.Read, FileShare.None));
                 if (isNew) createdFiles.Add(path);
+                return true;
             }
             catch (IOException error)
             {
-                Files.Log("Could not lock " + Path.GetFileName(path) + ": " + error.Message);
+                LogFailure(path, error);
             }
+            catch (UnauthorizedAccessException error)
+            {
+                LogFailure(path, error);
+            }
+            return false;
+        }
+
+        static void DeleteFile(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (IOException error)
+            {
+                Files.Log("Could not delete " + Path.GetFileName(path) + ": " + error.Message);
+            }
+        }
+
+        static void LogFailure(string path, Exception error)
+        {
+            if (!FilesInUse) Files.Log("Could not lock " + Path.GetFileName(path) + ": " + error.Message);
         }
     }
 }

@@ -198,7 +198,6 @@ namespace Relucent
 
         static HttpClient CreateClient()
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             var client = new HttpClient(new HttpClientHandler
             {
                 UseCookies = false,
