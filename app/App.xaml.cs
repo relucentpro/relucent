@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Windows;
 
@@ -27,22 +28,24 @@ namespace Relucent
             }
             DispatcherUnhandledException += (s, args) =>
             {
-                Files.Log(args.Exception.ToString());
+                Files.Log("Something went wrong", args.Exception);
                 args.Handled = Shell.Window != null && Shell.Window.IsLoaded;
                 if (args.Handled) Shell.ShowCrash();
             };
 
-            Preferences.Load();
-            bool loaded = AccountStore.Load();
-            RobloxSettings.Load();
-            Clients.RestorePrevious();
+            bool hasAccounts;
+            if (!TryLoad(out hasAccounts))
+            {
+                Shutdown();
+                return;
+            }
             Launcher.CleanUp();
             BrowserWindow.DeleteOldFolders();
 
             MainWindow = new MainWindow();
             MainWindow.Show();
             Clients.StartWatching();
-            if (!loaded)
+            if (!hasAccounts)
             {
                 await Shell.Alert(
                     "Your accounts couldn't be loaded",
@@ -50,6 +53,41 @@ namespace Relucent
             }
             await Thumbnails.LoadAvatars(AccountStore.Accounts);
             await SignIn.RefreshAll(AccountStore.Accounts);
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            if (Shell.Window != null) BrowserWindow.DeleteAllFolders();
+            base.OnExit(e);
+        }
+
+        static bool TryLoad(out bool hasAccounts)
+        {
+            while (true)
+            {
+                try
+                {
+                    Preferences.Load();
+                    hasAccounts = AccountStore.Load();
+                    RobloxSettings.Load();
+                    Clients.RestorePrevious();
+                    return true;
+                }
+                catch (IOException error)
+                {
+                    Files.Log("The saved files are in use", error);
+                }
+                catch (UnauthorizedAccessException error)
+                {
+                    Files.Log("The saved files can't be read", error);
+                }
+                MessageBoxResult answer = MessageBox.Show(
+                    "Another program is using Relucent's files, or Windows won't let Relucent read them. Nothing was changed.\n\nTry again?",
+                    "Relucent can't open your accounts", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (answer == MessageBoxResult.Yes) continue;
+                hasAccounts = false;
+                return false;
+            }
         }
     }
 }
