@@ -1,0 +1,59 @@
+<UserControl x:Class="Relucent.MemoryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="clr-namespace:Relucent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,42,6,1">
+        <StackPanel Margin="28,6,18,28" MaxWidth="980">
+            <TextBlock Text="Memory saver" Style="{StaticResource Title}" Margin="4,0,0,0" />
+            <TextBlock Style="{StaticResource Prose}" Margin="5,3,0,20" MaxWidth="600" HorizontalAlignment="Left" Text="Slims down the Roblox windows you're not looking at. The one you're using and accounts marked as main stay at full speed." />
+
+            <UniformGrid x:Name="Presets" Rows="1" Margin="0,0,-12,0">
+                <RadioButton x:Name="Off" AutomationProperties.Name="Off" Style="{StaticResource Tile}" GroupName="saver" Margin="0,0,12,0" Checked="OffChosen">
+                    <StackPanel>
+                        <TextBlock Text="Off" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Prose}" FontSize="12.5" LineHeight="18" Margin="0,5,0,0" Text="Roblox runs the way it always does." />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="Balanced" AutomationProperties.Name="Balanced" Style="{StaticResource Tile}" GroupName="saver" Margin="0,0,12,0" Checked="BalancedChosen">
+                    <StackPanel>
+                        <TextBlock Text="Balanced" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Prose}" FontSize="12.5" LineHeight="18" Margin="0,5,0,0" Text="Small windows at 30 FPS, 800 MB each at most." />
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="Maximum" AutomationProperties.Name="Maximum" Style="{StaticResource Tile}" GroupName="saver" Margin="0,0,12,0" Checked="MaximumChosen">
+                    <StackPanel>
+                        <TextBlock Text="Maximum" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Prose}" FontSize="12.5" LineHeight="18" Margin="0,5,0,0" Text="Tiny windows at 15 FPS, 400 MB each at most. Best for lots of accounts." />
+                    </StackPanel>
+                </RadioButton>
+            </UniformGrid>
+
+            <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                <StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Setting}" BorderThickness="0" Header="RAM limit" r:Ui.Hint="The most a background window may hold. It gets emptied first and only takes back what it needs.">
+                        <Border Style="{StaticResource Segments}">
+                            <StackPanel x:Name="MemoryLimit" Orientation="Horizontal" />
+                        </Border>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Window size" r:Ui.Hint="Smaller windows need less video memory.">
+                        <Border Style="{StaticResource Segments}">
+                            <StackPanel x:Name="WindowSizes" Orientation="Horizontal" />
+                        </Border>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Frame rate" r:Ui.Hint="Counts from the next launch.">
+                        <Border Style="{StaticResource Segments}">
+                            <StackPanel x:Name="FrameRate" Orientation="Horizontal" />
+                        </Border>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Lowest graphics" r:Ui.Hint="Quality level 1 with rough textures, a grey sky and no grass. Counts from the next launch.">
+                        <ToggleButton x:Name="LowGraphics" Style="{StaticResource Switch}" AutomationProperties.Name="Lowest graphics" Checked="Switched" Unchecked="Switched" />
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Go easy on the processor" r:Ui.Hint="Background windows wait their turn, so your game stays smooth.">
+                        <ToggleButton x:Name="LowPriority" Style="{StaticResource Switch}" AutomationProperties.Name="Go easy on the processor" Checked="Switched" Unchecked="Switched" />
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Prose}" FontSize="12.5" Foreground="{StaticResource Faint}" Margin="5,14,0,0" Text="Relucent never changes Roblox itself. It uses settings Roblox and Windows already have, and puts yours back afterwards." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

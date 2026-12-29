@@ -1,0 +1,41 @@
+<UserControl x:Class="Relucent.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="clr-namespace:Relucent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,42,6,1">
+        <StackPanel Margin="28,6,18,28" MaxWidth="980">
+            <TextBlock Text="Settings" Style="{StaticResource Title}" Margin="4,0,0,20" />
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <HeaderedContentControl Style="{StaticResource Setting}" BorderThickness="0" Header="Pause between launches" r:Ui.Hint="Gives your PC and Roblox a moment before the next account.">
+                        <Border Style="{StaticResource Segments}">
+                            <StackPanel x:Name="LaunchDelay" Orientation="Horizontal" />
+                        </Border>
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Show whose window it is" r:Ui.Hint="Puts the account's name in the title of its Roblox window.">
+                        <ToggleButton x:Name="NameWindows" Style="{StaticResource Switch}" AutomationProperties.Name="Show whose window it is" Checked="Switched" Unchecked="Switched" />
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Moving background" r:Ui.Hint="The shapes drift slowly while Relucent is in front.">
+                        <ToggleButton x:Name="Animations" Style="{StaticResource Switch}" AutomationProperties.Name="Moving background" Checked="Switched" Unchecked="Switched" />
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                <StackPanel>
+                    <HeaderedContentControl x:Name="Roblox" Style="{StaticResource Setting}" BorderThickness="0" Header="Roblox">
+                        <Button Style="{StaticResource Soft}" Content="Check again" Click="CheckClicked" />
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Your accounts" r:Ui.Hint="Saved on this PC only, encrypted with your Windows login. The file is useless on another computer.">
+                        <Button Style="{StaticResource Soft}" Content="Open folder" Click="FolderClicked" />
+                    </HeaderedContentControl>
+                    <HeaderedContentControl Style="{StaticResource Setting}" Header="Help" r:Ui.Hint="Stuck or found a bug? Ask on the Relucent Discord. Never send anyone your cookie.">
+                        <Button Style="{StaticResource Soft}" Content="Open Discord" Click="HelpClicked" />
+                    </HeaderedContentControl>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="About" Style="{StaticResource Prose}" FontSize="12.5" Foreground="{StaticResource Faint}" Margin="5,14,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
