@@ -1,0 +1,13 @@
+name: Build
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe app\Relucent.csproj
