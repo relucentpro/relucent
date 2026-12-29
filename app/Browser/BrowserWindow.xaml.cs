@@ -16,14 +16,19 @@ namespace Relucent
     {
         const string Site = "https://www.roblox.com";
         const string CookieName = ".ROBLOSECURITY";
+        const int DeleteAttempts = 50;
+        const int DeleteAttemptsOnExit = 6;
+
+        static readonly string RootFolder = Files.GetPath("browser");
 
         static BrowserWindow signIn;
 
         readonly Account account;
         readonly bool browsing;
         readonly WebView.Popup popup;
-        readonly string folder = Files.GetPath(@"browser\" + Guid.NewGuid().ToString("N"));
+        readonly string folder = Path.Combine(RootFolder, Guid.NewGuid().ToString("N"));
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        Task<WebView> opening;
         WebView webView;
         string lastCookie = "";
         bool checking;
@@ -68,9 +73,28 @@ namespace Relucent
             new BrowserWindow(account, true).Show();
         }
 
+        public static void CloseFor(ICollection<Account> accounts)
+        {
+            foreach (BrowserWindow window in Application.Current.Windows.OfType<BrowserWindow>().Where(w => accounts.Contains(w.account) && w.popup == null).ToList())
+            {
+                window.closing = true;
+                window.Close();
+            }
+        }
+
         public static async void DeleteOldFolders()
         {
-            await Task.Run(() => DeleteFolder(Files.GetPath("browser")));
+            if (!Directory.Exists(RootFolder)) return;
+            string[] folders = Directory.GetDirectories(RootFolder);
+            await Task.Run(() =>
+            {
+                foreach (string old in folders) DeleteFolder(old, DeleteAttempts);
+            });
+        }
+
+        public static void DeleteAllFolders()
+        {
+            DeleteFolder(RootFolder, DeleteAttemptsOnExit);
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -106,11 +130,11 @@ namespace Relucent
             timer.Stop();
             if (signIn == this) signIn = null;
             if (popup != null) popup.Dispose();
-            if (webView == null) return;
-            webView.Dispose();
-            if (popup != null) return;
+            if (webView != null) webView.Dispose();
+            if (popup != null || opening == null) return;
+            await Task.WhenAny(opening);
             await Task.Delay(400);
-            await Task.Run(() => DeleteFolder(folder));
+            await Task.Run(() => DeleteFolder(folder, DeleteAttempts));
         }
 
         async void Start()
@@ -118,7 +142,8 @@ namespace Relucent
             try
             {
                 IntPtr handle = new WindowInteropHelper(this).Handle;
-                WebView created = await (popup == null ? WebView.Open(handle, folder) : popup.CreateView(handle));
+                opening = popup == null ? WebView.Open(handle, folder) : popup.CreateView(handle);
+                WebView created = await opening;
                 if (closed)
                 {
                     created.Dispose();
@@ -128,7 +153,7 @@ namespace Relucent
             }
             catch (Exception error)
             {
-                Files.Log("The browser didn't open: " + error.Message);
+                Files.Log("The browser didn't open", error);
                 Note.Text = "The built-in browser didn't open. It needs Microsoft Edge WebView2, which comes with Windows 11.";
                 CookieButton.Visibility = browsing || popup != null ? Visibility.Collapsed : Visibility.Visible;
                 return;
@@ -255,9 +280,9 @@ namespace Relucent
             return uri.Scheme == "https" && (uri.Host == "roblox.com" || uri.Host.EndsWith(".roblox.com", StringComparison.OrdinalIgnoreCase));
         }
 
-        static void DeleteFolder(string folder)
+        static void DeleteFolder(string folder, int attempts)
         {
-            for (int attempt = 0; attempt < 12 && Directory.Exists(folder); attempt++)
+            for (int attempt = 0; attempt < attempts && Directory.Exists(folder); attempt++)
             {
                 try
                 {
