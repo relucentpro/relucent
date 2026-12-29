@@ -39,22 +39,24 @@ Everything is in `%LOCALAPPDATA%\Relucent` on your PC:
 | --- | --- |
 | `accounts.dat` | Your accounts and their sign-in cookies, encrypted for your Windows login |
 | `accounts.dat.old` | The previous version of that file, encrypted the same way |
-| `settings.json` | Your settings and the games you used last |
-| `open.json` | Which Roblox windows belong to which account |
-| `undo.json` | Your own Roblox settings, so they can be put back |
+| `settings.json` | Your settings and the games you used last. The games are encrypted, because they can include private server invites |
+| `open.json` | Which Roblox windows belong to which account, encrypted |
+| `undo.json` | Your own Roblox settings and where Roblox is on your PC, so they can be put back |
 | `pictures` | Avatars and game icons |
-| `browser` | The sign-in window's temporary data, deleted when you're done with it |
-| `relucent.log` | Errors, for when something breaks |
+| `browser` | The sign-in window's temporary data. Relucent deletes it when you close the window, and tries again at the next start if that didn't work |
+| `relucent.log` | Errors, for when something breaks. Cookies, links and folder paths are left out |
 
 Relucent never sees your password. You type it on Roblox's page and Relucent keeps the cookie Roblox hands out afterwards.
 
 The encryption is the one built into Windows (DPAPI). It makes the file useless on another PC. It doesn't stop a program that already runs on your PC under your login.
 
-Never send anyone your cookie or that folder, not even someone who says they're helping you with Relucent.
+Never send anyone your cookie, a private server link or that folder, not even someone who says they're helping you with Relucent.
 
 ## What it connects to
 
 The app talks to `roblox.com` and loads pictures from `rbxcdn.com`. There's no Relucent server, no account and no tracking in it. The Discord button opens your normal browser.
+
+The sign-in window is a real browser. If you click a link to another site in it, it opens that site, as long as it's https.
 
 If you want to check that yourself:
 
