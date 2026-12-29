@@ -13,7 +13,7 @@ A Windows app that keeps your Roblox accounts in one list and opens as many of t
 
 Docs: [relucent.pro/docs](https://relucent.pro/docs). Help: [discord.gg/relucent](https://discord.gg/relucent).
 
-Download it from [relucent.pro](https://relucent.pro). It's one file and there's no installer. Windows may warn you the first time you open it, because the file isn't signed.
+Download it from [relucent.pro](https://relucent.pro) or from [Releases](https://github.com/relucentpro/relucent/releases/latest). It's the same file in both places and there's no installer. Windows may warn you the first time you open it, because the file isn't signed.
 
 The download is built from the code in this repository. You can also build it yourself.
 
