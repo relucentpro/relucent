@@ -53,7 +53,7 @@
                     </HeaderedContentControl>
                 </StackPanel>
             </Border>
-            <TextBlock Style="{StaticResource Prose}" FontSize="12.5" Foreground="{StaticResource Faint}" Margin="5,14,0,0" Text="Relucent never changes Roblox itself. It uses settings Roblox and Windows already have, and puts yours back afterwards." />
+            <TextBlock Style="{StaticResource Prose}" FontSize="12.5" Foreground="{StaticResource Faint}" Margin="5,14,0,0" Text="These are settings Roblox and Windows already have. Relucent changes them while an account starts and puts yours back afterwards. Lowest graphics also puts a small settings file in Roblox's folder for that time. Roblox's program files stay as they are." />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

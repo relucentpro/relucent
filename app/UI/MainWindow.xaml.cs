@@ -273,11 +273,12 @@ namespace Relucent
             item.ContextMenu.Items.Add(remove);
         }
 
-        void DeleteGroup(Group group)
+        async void DeleteGroup(Group group)
         {
+            if (!await Shell.Confirm("Delete the group " + group.Name + "?", "Its accounts stay in your list.", "Delete", true)) return;
             AccountStore.RemoveGroup(group);
             if (Group == group) ShowAccounts();
-            Shell.Notify("Deleted the group " + group.Name + ". Its accounts are still here.");
+            Shell.Notify("Deleted the group " + group.Name + ".");
         }
 
         void GroupDragEnter(object sender, DragEventArgs e)

@@ -38,9 +38,10 @@ namespace Relucent
                 ShowRecent();
                 return;
             }
+            Results.ItemsSource = null;
+            ShowNote("Looking it up...");
             await Task.Delay(280);
             if (id != searchId) return;
-            ShowNote("Looking it up...");
             try
             {
                 Target target = Target.Parse(text);
@@ -55,7 +56,6 @@ namespace Relucent
             {
                 if (id != searchId) return;
                 ShowNote(error.Message);
-                Results.ItemsSource = null;
             }
         }
 
