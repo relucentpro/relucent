@@ -31,9 +31,11 @@ namespace Relucent
 
         public event Action<string> SourceChanged;
         public event Action PageLoaded;
+        public event Action CloseRequested;
         public event Action Failed;
         public Func<string, bool> AllowPage = url => true;
         public Func<string, bool> AllowPopup = url => false;
+        public Action<Popup> OpenPopup = popup => popup.Dispose();
         public Func<string, bool> OpenLink = url => false;
 
         WebView()
@@ -45,7 +47,20 @@ namespace Relucent
             get { return GetString(view, Method.View.GetSource); }
         }
 
-        public static Task<WebView> Open(IntPtr window, string userDataFolder)
+        public static async Task<WebView> Open(IntPtr window, string userDataFolder)
+        {
+            IntPtr environment = await CreateEnvironment(userDataFolder);
+            try
+            {
+                return await Create(environment, window);
+            }
+            finally
+            {
+                Marshal.Release(environment);
+            }
+        }
+
+        static Task<IntPtr> CreateEnvironment(string userDataFolder)
         {
             string library = FindLibrary();
             if (library == null) throw new FileNotFoundException("Microsoft Edge WebView2 is not installed.");
@@ -54,35 +69,26 @@ namespace Relucent
             IntPtr entryPoint = GetProcAddress(module, "CreateWebViewEnvironmentWithOptionsInternal");
             if (entryPoint == IntPtr.Zero) throw new EntryPointNotFoundException("This WebView2 version is not supported.");
 
-            var opened = new TaskCompletionSource<WebView>();
-            var webView = new WebView();
-            var controllerCreated = new CompletedHandler((result, controller) =>
-            {
-                if (result < 0)
-                {
-                    opened.TrySetException(Marshal.GetExceptionForHR(result));
-                    return;
-                }
-                webView.controller = AddRef(controller);
-                ThrowIfFailed(GetMethod<GetPointer>(controller, Method.Controller.GetCoreWebView2)(controller, out webView.view));
-                webView.Configure();
-                opened.TrySetResult(webView);
-            });
-            var environmentCreated = new CompletedHandler((result, environment) =>
-            {
-                if (result < 0)
-                {
-                    opened.TrySetException(Marshal.GetExceptionForHR(result));
-                    return;
-                }
-                webView.environment = AddRef(environment);
-                UseHandler<IControllerCompletedHandler>(controllerCreated, handler =>
-                    GetMethod<CreateController>(environment, Method.Environment.CreateController)(environment, window, handler));
-            });
+            var create = Marshal.GetDelegateForFunctionPointer<CreateEnvironmentFunction>(entryPoint);
+            return GetResult<IEnvironmentCompletedHandler>(handler => create(true, 0, userDataFolder, IntPtr.Zero, handler));
+        }
 
-            var createEnvironment = Marshal.GetDelegateForFunctionPointer<CreateEnvironment>(entryPoint);
-            UseHandler<IEnvironmentCompletedHandler>(environmentCreated, handler => createEnvironment(true, 0, userDataFolder, IntPtr.Zero, handler));
-            return opened.Task;
+        static async Task<WebView> Create(IntPtr environment, IntPtr window)
+        {
+            var webView = new WebView { environment = AddRef(environment) };
+            try
+            {
+                webView.controller = await GetResult<IControllerCompletedHandler>(handler =>
+                    GetMethod<CreateController>(environment, Method.Environment.CreateController)(environment, window, handler));
+                ThrowIfFailed(GetMethod<GetPointer>(webView.controller, Method.Controller.GetCoreWebView2)(webView.controller, out webView.view));
+                webView.Configure();
+                return webView;
+            }
+            catch
+            {
+                webView.Dispose();
+                throw;
+            }
         }
 
         public void Navigate(string url)
@@ -210,9 +216,14 @@ namespace Relucent
             AddEventHandler<INewWindowRequestedHandler>(view, Method.View.AddNewWindowRequested, args =>
             {
                 string url = GetString(args, Method.EventArgs.GetUri);
-                if (AllowPage(url) && AllowPopup(url)) return;
                 GetMethod<PutInt>(args, Method.EventArgs.PutNewWindowHandled)(args, 1);
-                if (AllowPage(url)) Navigate(url);
+                if (!AllowPage(url)) return;
+                if (AllowPopup(url)) OpenPopup(new Popup(environment, args, url));
+                else Navigate(url);
+            });
+            AddEventHandler<IWindowCloseRequestedHandler>(view, Method.View.AddWindowCloseRequested, args =>
+            {
+                if (CloseRequested != null) CloseRequested();
             });
 
             IntPtr view18 = QueryInterface(view, ICoreWebView2_18);
@@ -257,6 +268,18 @@ namespace Relucent
                 long token;
                 return GetMethod<AddHandler>(source, index)(source, handler, out token);
             });
+        }
+
+        static Task<IntPtr> GetResult<T>(Func<IntPtr, int> action)
+        {
+            var completed = new TaskCompletionSource<IntPtr>();
+            var handler = new CompletedHandler((result, value) =>
+            {
+                if (result < 0) completed.TrySetException(Marshal.GetExceptionForHR(result));
+                else completed.TrySetResult(AddRef(value));
+            });
+            UseHandler<T>(handler, action);
+            return completed.Task;
         }
 
         static void UseHandler<T>(object handler, Func<IntPtr, int> action)
@@ -327,6 +350,7 @@ namespace Relucent
                 public const int Reload = 31;
                 public const int GoBack = 40;
                 public const int AddNewWindowRequested = 44;
+                public const int AddWindowCloseRequested = 59;
                 public const int GetCookieManager = 66;
                 public const int AddLaunchingExternalUriScheme = 117;
             }
@@ -362,9 +386,16 @@ namespace Relucent
             public static class EventArgs
             {
                 public const int GetUri = 3;
+                public const int PutNewWindow = 4;
                 public const int PutNewWindowHandled = 6;
+                public const int GetNewWindowDeferral = 9;
                 public const int PutExternalUriCancel = 7;
                 public const int PutNavigationCancel = 8;
+            }
+
+            public static class Deferral
+            {
+                public const int Complete = 3;
             }
         }
 
@@ -380,7 +411,7 @@ namespace Relucent
             public int Left, Top, Right, Bottom;
         }
 
-        delegate int CreateEnvironment(
+        delegate int CreateEnvironmentFunction(
             [MarshalAs(UnmanagedType.I1)] bool checkRunningInstance,
             int runtimeType,
             [MarshalAs(UnmanagedType.LPWStr)] string userDataFolder,
@@ -463,6 +494,13 @@ namespace Relucent
             int Invoke(IntPtr sender, IntPtr args);
         }
 
+        [ComImport, Guid("5C19E9E0-092F-486B-AFFA-CA8231913039"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IWindowCloseRequestedHandler
+        {
+            [PreserveSig]
+            int Invoke(IntPtr sender, IntPtr args);
+        }
+
         [ComImport, Guid("74F712E0-8165-43A9-A13F-0CCE597E75DF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface ILaunchingExternalUriSchemeHandler
         {
@@ -487,7 +525,7 @@ namespace Relucent
         }
 
         sealed class EventHandler : INavigationStartingHandler, ISourceChangedHandler, INavigationCompletedHandler,
-            IProcessFailedHandler, INewWindowRequestedHandler, ILaunchingExternalUriSchemeHandler
+            IProcessFailedHandler, INewWindowRequestedHandler, IWindowCloseRequestedHandler, ILaunchingExternalUriSchemeHandler
         {
             readonly Action<IntPtr> action;
 
@@ -500,6 +538,45 @@ namespace Relucent
             {
                 action(args);
                 return 0;
+            }
+        }
+
+        public sealed class Popup : IDisposable
+        {
+            readonly IntPtr environment;
+            readonly IntPtr args;
+            readonly IntPtr deferral;
+            bool finished;
+
+            internal Popup(IntPtr environment, IntPtr args, string url)
+            {
+                ThrowIfFailed(GetMethod<GetPointer>(args, Method.EventArgs.GetNewWindowDeferral)(args, out deferral));
+                this.environment = AddRef(environment);
+                this.args = AddRef(args);
+                Url = url;
+            }
+
+            public string Url { get; private set; }
+
+            public Task<WebView> CreateView(IntPtr window)
+            {
+                return Create(environment, window);
+            }
+
+            public void Show(WebView webView)
+            {
+                ThrowIfFailed(GetMethod<PutPointer>(args, Method.EventArgs.PutNewWindow)(args, webView.view));
+                Dispose();
+            }
+
+            public void Dispose()
+            {
+                if (finished) return;
+                finished = true;
+                GetMethod<Call>(deferral, Method.Deferral.Complete)(deferral);
+                Marshal.Release(deferral);
+                Marshal.Release(args);
+                Marshal.Release(environment);
             }
         }
     }

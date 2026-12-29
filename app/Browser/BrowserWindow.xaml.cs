@@ -21,6 +21,7 @@ namespace Relucent
 
         readonly Account account;
         readonly bool browsing;
+        readonly WebView.Popup popup;
         readonly string folder = Files.GetPath(@"browser\" + Guid.NewGuid().ToString("N"));
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         WebView webView;
@@ -41,6 +42,18 @@ namespace Relucent
             SizeChanged += (s, e) => UpdateBounds();
             LocationChanged += (s, e) => { if (webView != null) webView.NotifyMoved(); };
             Activated += (s, e) => { if (webView != null) webView.Focus(); };
+        }
+
+        BrowserWindow(BrowserWindow opener, WebView.Popup popup) : this(opener.account, opener.browsing)
+        {
+            this.popup = popup;
+            Owner = opener;
+            Heading.Text = "Pop-up";
+            Title = "Pop-up - Relucent";
+            Width = 620;
+            Height = 720;
+            Note.Text = "Opening the page...";
+            ShowAddress(popup.Url);
         }
 
         public static void SignIn(Account account)
@@ -77,9 +90,10 @@ namespace Relucent
         protected override async void OnClosing(CancelEventArgs e)
         {
             base.OnClosing(e);
-            if (!browsing || webView == null || closing) return;
+            if (!browsing || popup != null || webView == null || closing) return;
             e.Cancel = true;
             closing = true;
+            foreach (Window child in OwnedWindows.Cast<Window>().ToList()) child.Close();
             Hide();
             await Task.WhenAny(SaveRenewedCookie(), Task.Delay(4000));
             if (!closed) Close();
@@ -91,8 +105,10 @@ namespace Relucent
             closed = true;
             timer.Stop();
             if (signIn == this) signIn = null;
+            if (popup != null) popup.Dispose();
             if (webView == null) return;
             webView.Dispose();
+            if (popup != null) return;
             await Task.Delay(400);
             await Task.Run(() => DeleteFolder(folder));
         }
@@ -101,7 +117,8 @@ namespace Relucent
         {
             try
             {
-                WebView created = await WebView.Open(new WindowInteropHelper(this).Handle, folder);
+                IntPtr handle = new WindowInteropHelper(this).Handle;
+                WebView created = await (popup == null ? WebView.Open(handle, folder) : popup.CreateView(handle));
                 if (closed)
                 {
                     created.Dispose();
@@ -113,20 +130,42 @@ namespace Relucent
             {
                 Files.Log("The browser didn't open: " + error.Message);
                 Note.Text = "The built-in browser didn't open. It needs Microsoft Edge WebView2, which comes with Windows 11.";
-                CookieButton.Visibility = browsing ? Visibility.Collapsed : Visibility.Visible;
+                CookieButton.Visibility = browsing || popup != null ? Visibility.Collapsed : Visibility.Visible;
                 return;
             }
             webView.AllowPage = url => url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url == "about:blank";
             webView.AllowPopup = url => !IsRoblox(url);
+            webView.OpenPopup = OpenPopup;
             webView.OpenLink = OpenLink;
             webView.SourceChanged += url => ShowAddress(url);
-            webView.PageLoaded += CheckForCookie;
             webView.Failed += () => Note.Text = "The page stopped working. Close this window and try again.";
+            UpdateBounds();
+            if (popup == null) OpenSite();
+            else ShowPopup();
+            webView.Focus();
+        }
+
+        void OpenSite()
+        {
+            webView.PageLoaded += CheckForCookie;
             if (browsing) webView.SetCookie(CookieName, account.Cookie, ".roblox.com");
             webView.Navigate(Site + (browsing ? "/home" : "/login"));
-            UpdateBounds();
-            webView.Focus();
             if (!browsing) timer.Start();
+        }
+
+        void ShowPopup()
+        {
+            webView.CloseRequested += () => Dispatcher.BeginInvoke(new Action(Close));
+            popup.Show(webView);
+        }
+
+        void OpenPopup(WebView.Popup requested)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (closing || closed) requested.Dispose();
+                else new BrowserWindow(this, requested).Show();
+            }));
         }
 
         void UpdateBounds()
@@ -145,7 +184,8 @@ namespace Relucent
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) return;
             bool trusted = IsRoblox(url);
-            Host.Text = trusted ? uri.Host : uri.Host + " (not Roblox)";
+            string host = uri.Host == "" ? url : uri.Host;
+            Host.Text = trusted ? host : host + " (not Roblox)";
             Host.Foreground = Lock.Foreground = Ui.Resource<Brush>(trusted ? "Text" : "Warn");
         }
 
