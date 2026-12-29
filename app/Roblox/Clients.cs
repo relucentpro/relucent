@@ -49,11 +49,12 @@ namespace Relucent
                 try
                 {
                     await Update();
+                    if (Open.Count > 0) MultiInstance.Acquire();
                     foreach (Client client in Open.Where(c => c.WindowClosed).ToList()) await Close(client);
                 }
                 catch (Exception error)
                 {
-                    Files.Log("Watching failed: " + error);
+                    Files.Log("Watching failed", error);
                 }
                 await Task.Delay(SlowPolling ? SlowPollInterval : PollInterval);
             }
@@ -148,8 +149,7 @@ namespace Relucent
 
         public static void RestorePrevious()
         {
-            List<object> saved = Json.GetList(Files.ReadJson(SessionFile), "open");
-            if (saved.Count == 0) return;
+            List<object> saved = Files.DecryptList(Json.Get(Files.ReadJson(SessionFile), "open"));
             List<ProcessInfo> players = Native.GetProcesses(Install.PlayerExe);
             foreach (object item in saved)
             {
@@ -158,7 +158,7 @@ namespace Relucent
                 if (process.Id == 0 || account == null) continue;
                 object game = Json.Get(item, "game");
                 bool usesSaver = UsesSaver(account);
-                Add(new Client(account, game == null ? null : Game.FromJson(game), Json.GetLong(item, "tracker"), DateTime.FromFileTimeUtc(process.StartTime))
+                var client = new Client(account, game == null ? null : Game.FromJson(game), Json.GetLong(item, "tracker"), DateTime.FromFileTimeUtc(process.StartTime))
                 {
                     ProcessId = process.Id,
                     ProcessStartTime = process.StartTime,
@@ -168,8 +168,11 @@ namespace Relucent
                     WindowShown = true,
                     WindowPlaced = true,
                     WindowMoved = usesSaver && Preferences.WindowSize != WindowSize.Normal
-                });
+                };
+                client.RemoveLimits(true);
+                Add(client);
             }
+            SaveSession();
             if (Open.Count > 0) MultiInstance.Acquire();
         }
 
@@ -183,7 +186,7 @@ namespace Relucent
                 { "tracker", c.TrackerId },
                 { "game", c.Game == null ? null : c.Game.ToJson() }
             });
-            var data = new Dictionary<string, object> { { "open", open.ToList() } };
+            var data = new Dictionary<string, object> { { "open", Files.EncryptList(open) } };
             Files.TryWrite(Files.GetPath(SessionFile), Encoding.UTF8.GetBytes(Json.Serialize(data)));
         }
 
@@ -263,7 +266,11 @@ namespace Relucent
             if (client.Stage != Stage.Starting && client.Stage != Stage.Updating) return false;
             if (client.MissingSince == DateTime.MinValue) client.MissingSince = DateTime.UtcNow;
             bool updating = Native.GetProcesses(InstallerExe, LauncherExe).Count > 0;
-            if (updating) client.Stage = Stage.Updating;
+            if (updating)
+            {
+                client.Stage = Stage.Updating;
+                client.MissingSince = DateTime.UtcNow;
+            }
             return updating || DateTime.UtcNow - client.MissingSince < RestartTimeout;
         }
 

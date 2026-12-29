@@ -256,11 +256,11 @@ namespace Relucent
                 }
                 catch (IOException error)
                 {
-                    if (attempt == WriteAttempts) Files.Log("Roblox's settings are busy: " + error.Message);
+                    if (attempt == WriteAttempts) Files.Log("Roblox's settings are busy", error);
                 }
                 catch (UnauthorizedAccessException error)
                 {
-                    Files.Log("Roblox's settings can't be changed: " + error.Message);
+                    Files.Log("Roblox's settings can't be changed", error);
                     return false;
                 }
                 if (attempt < WriteAttempts) Thread.Sleep(80);

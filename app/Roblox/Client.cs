@@ -27,7 +27,7 @@ namespace Relucent
 
         static readonly TimeSpan TrimInterval = TimeSpan.FromMinutes(5);
         static readonly TimeSpan HiddenTimeout = TimeSpan.FromSeconds(5);
-        static readonly Regex JoinLine = new Regex(@"! Joining game '([0-9a-f\-]+)' place (\d+)", RegexOptions.IgnoreCase);
+        static readonly Regex JoinLine = new Regex(@"! Joining game '([0-9a-f\-]+)' place (\d{1,18})", RegexOptions.IgnoreCase);
 
         readonly GameLog log;
         readonly TaskCompletionSource<bool> ready = new TaskCompletionSource<bool>();
@@ -243,10 +243,10 @@ namespace Relucent
             }
         }
 
-        public void RemoveLimits()
+        public void RemoveLimits(bool force = false)
         {
-            if (lowPriority) Native.SetLowPriority(ProcessId, false);
-            if (memoryLimit > 0) Native.RemoveMemoryLimit(ProcessId);
+            if (lowPriority || force) Native.SetLowPriority(ProcessId, false);
+            if (memoryLimit > 0 || force) Native.RemoveMemoryLimit(ProcessId);
             lowPriority = false;
             memoryLimit = 0;
             slowUpdates = 0;

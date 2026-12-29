@@ -13,10 +13,14 @@ namespace Relucent
     static class Launcher
     {
         const int StartInterval = 150;
-        const int StartAttempts = 100;
+        const int AttemptsWithWindow = 100;
+        const int SlowStartInterval = 1000;
         const int JoinInterval = 500;
         const int JoinAttempts = 90;
+        const string StartingStep = "Starting Roblox";
 
+        static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(1);
+        static readonly TimeSpan UpdateTimeout = TimeSpan.FromMinutes(10);
         static readonly Random random = new Random();
         static readonly Queue<Job> queue = new Queue<Job>();
         static CancellationTokenSource cancellation;
@@ -75,7 +79,7 @@ namespace Relucent
         static async Task Enqueue(IEnumerable<Job> jobs)
         {
             if (cancellation == null || cancellation.IsCancellationRequested) cancellation = new CancellationTokenSource();
-            foreach (Job job in jobs.Where(j => !IsWaiting(j.Account)).ToList())
+            foreach (Job job in jobs.Where(j => !IsWaiting(j.Account) && !IsStarting(j.Account)).ToList())
             {
                 job.Cancellation = cancellation.Token;
                 job.Account.Error = "";
@@ -124,7 +128,7 @@ namespace Relucent
         {
             if (!await Task.Run(() => Install.Find()))
             {
-                Fail(null, Install.MissingMessage);
+                Fail(null, new RobloxError(ErrorKind.Refused, Install.MissingMessage));
                 return false;
             }
             if (MultiInstance.Acquire()) return true;
@@ -138,9 +142,9 @@ namespace Relucent
                 if (MultiInstance.Acquire()) return true;
                 await Task.Delay(300);
             }
-            Fail(null, MultiInstance.FilesInUse
+            Fail(null, new RobloxError(ErrorKind.Refused, MultiInstance.FilesInUse
                 ? "Roblox's login files are in use. Close other Roblox windows and account tools, then try again."
-                : "Roblox is still open. Close it and try again.");
+                : "Roblox is still open. Close it and try again."));
             return false;
         }
 
@@ -161,17 +165,17 @@ namespace Relucent
                 }
                 if (job.Cancellation.IsCancellationRequested || !AccountStore.Accounts.Contains(account)) return false;
 
-                account.Step = "Starting Roblox";
-                Client client = await StartClient(account, batch.Game, link, trackerId);
+                Client client = await StartClient(account, batch.Game, link, trackerId, job.Cancellation);
                 if (client == null) return false;
-                await WaitUntilReady(client);
+                await WaitUntilReady(client, job.Cancellation);
                 await Task.Run(() => RobloxSettings.Revert());
                 ClearStep(account);
                 if (client.Stage == Stage.Refused)
                 {
-                    await Clients.Close(client);
-                    throw new RobloxError(ErrorKind.NeedsBrowser, "Roblox didn't accept the sign-in. Open the account in the browser and press Play there.");
+                    await CloseRefused(client);
+                    return false;
                 }
+                if (!client.Ready.IsCompleted) WatchSlowStart(client);
 
                 bool othersWaiting = queue.Any(j => j.Batch == batch);
                 if (batch.SameServer && batch.ServerId == null && othersWaiting) await FindServer(batch, client, job.Cancellation);
@@ -179,18 +183,18 @@ namespace Relucent
             }
             catch (RobloxError error)
             {
-                account.Error = error.Kind == ErrorKind.SignedOut ? "" : GetShortMessage(error.Kind);
-                if (Failed != null) Failed(account, error);
+                Fail(account, error);
                 if (error.Kind == ErrorKind.Offline) Stop();
             }
             catch (Win32Exception error)
             {
-                Fail(account, "Windows couldn't start Roblox: " + error.Message);
+                Files.Log("Windows couldn't start Roblox", error);
+                Fail(account, new RobloxError(ErrorKind.Refused, "Windows couldn't start Roblox: " + error.Message));
             }
             catch (Exception error)
             {
-                Files.Log(error.ToString());
-                Fail(account, "Something went wrong. The details are in relucent.log.");
+                Files.Log("A launch went wrong", error);
+                Fail(account, new RobloxError(ErrorKind.Refused, "Something went wrong. The details are in relucent.log."));
             }
             finally
             {
@@ -199,8 +203,9 @@ namespace Relucent
             return false;
         }
 
-        static async Task<Client> StartClient(Account account, Game game, string link, long trackerId)
+        static async Task<Client> StartClient(Account account, Game game, string link, long trackerId, CancellationToken token)
         {
+            account.Step = StartingStep;
             bool usesSaver = Clients.UsesSaver(account);
             int slot = usesSaver ? Clients.GetFreeSlot() : -1;
             Native.Rect? bounds = usesSaver ? Clients.GetWindowBounds(slot) : null;
@@ -210,7 +215,7 @@ namespace Relucent
                 RobloxSettings.Backup();
                 if (usesSaver) RobloxSettings.Apply(Preferences.FrameRate, Preferences.LowGraphics, bounds, Install.Folder);
             });
-            if (!AccountStore.Accounts.Contains(account)) return null;
+            if (token.IsCancellationRequested || !AccountStore.Accounts.Contains(account)) return null;
 
             var client = new Client(account, game, trackerId, DateTime.UtcNow)
             {
@@ -234,14 +239,31 @@ namespace Relucent
             return client;
         }
 
-        static async Task WaitUntilReady(Client client)
+        static async Task WaitUntilReady(Client client, CancellationToken token)
         {
-            for (int attempt = 0; attempt < StartAttempts && !client.Ready.IsCompleted && Clients.Open.Contains(client); attempt++)
+            int attempts = 0;
+            while (!client.Ready.IsCompleted && Clients.Open.Contains(client) && attempts < AttemptsWithWindow)
             {
+                bool updating = client.Stage == Stage.Updating;
+                if (DateTime.UtcNow - client.StageSince > (updating ? UpdateTimeout : StartTimeout)) break;
+                client.Account.Step = updating ? client.Status : StartingStep;
+                if (client.HasLoaded || token.IsCancellationRequested) attempts++;
                 await Task.Delay(StartInterval);
                 client.ReadLog();
             }
             await Task.Delay(StartInterval);
+        }
+
+        static async void WatchSlowStart(Client client)
+        {
+            while (!client.Ready.IsCompleted && Clients.Open.Contains(client)) await Task.Delay(SlowStartInterval);
+            if (client.Stage == Stage.Refused) await CloseRefused(client);
+        }
+
+        static async Task CloseRefused(Client client)
+        {
+            await Clients.Close(client);
+            Fail(client.Account, new RobloxError(ErrorKind.NeedsBrowser, "Roblox didn't accept the sign-in. Open the account in the browser and press Play there."));
         }
 
         static async Task FindServer(Batch batch, Client first, CancellationToken token)
@@ -285,6 +307,11 @@ namespace Relucent
             return queue.Any(j => j.Account == account);
         }
 
+        static bool IsStarting(Account account)
+        {
+            return current != null && current.Account == account && account.Step != "" && !current.Cancellation.IsCancellationRequested;
+        }
+
         static void ClearStep(Account account)
         {
             account.Step = IsWaiting(account) ? "Waiting" : "";
@@ -306,11 +333,10 @@ namespace Relucent
             }
         }
 
-        static void Fail(Account account, string message)
+        static void Fail(Account account, RobloxError error)
         {
-            Files.Log(message);
-            if (account != null) account.Error = GetShortMessage(ErrorKind.Refused);
-            if (Failed != null) Failed(account, new RobloxError(ErrorKind.Refused, message));
+            if (account != null) account.Error = error.Kind == ErrorKind.SignedOut ? "" : GetShortMessage(error.Kind);
+            if (Failed != null) Failed(account, error);
         }
 
         static void UpdateProgress()

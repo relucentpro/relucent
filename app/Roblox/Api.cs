@@ -114,7 +114,7 @@ namespace Relucent
                 }
                 else
                 {
-                    Files.Log(method + " " + host + path.Split('?')[0] + " returned " + result.Status);
+                    Files.Log(method + " " + host + Regex.Replace(path.Split('?')[0], @"(?<=/)\d+(?=/|$)", "#") + " returned " + result.Status);
                     throw CreateError(result, account);
                 }
             }
@@ -144,7 +144,7 @@ namespace Relucent
                 }
                 catch (HttpRequestException error)
                 {
-                    Files.Log(host + " can't be reached: " + error.GetBaseException().Message);
+                    Files.Log(host + " can't be reached", error);
                 }
                 catch (TaskCanceledException)
                 {

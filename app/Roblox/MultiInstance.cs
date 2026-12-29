@@ -30,6 +30,11 @@ namespace Relucent
                 FilesInUse = false;
                 return false;
             }
+            catch (UnauthorizedAccessException)
+            {
+                FilesInUse = false;
+                return false;
+            }
             string folder = Path.Combine(Install.Root, "LocalStorage");
             FilesInUse = !LoginFiles.All(file => LockFile(Path.Combine(folder, file)));
             if (FilesInUse) Release();
@@ -76,13 +81,13 @@ namespace Relucent
             }
             catch (IOException error)
             {
-                Files.Log("Could not delete " + Path.GetFileName(path) + ": " + error.Message);
+                Files.Log("Could not delete " + Path.GetFileName(path), error);
             }
         }
 
         static void LogFailure(string path, Exception error)
         {
-            if (!FilesInUse) Files.Log("Could not lock " + Path.GetFileName(path) + ": " + error.Message);
+            if (!FilesInUse) Files.Log("Could not lock " + Path.GetFileName(path), error);
         }
     }
 }

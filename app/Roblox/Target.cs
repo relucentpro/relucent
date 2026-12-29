@@ -50,7 +50,11 @@ namespace Relucent
             if (long.TryParse(text, out id) && id > 0) return new Target { PlaceId = id };
 
             Match placeAndServer = Regex.Match(text, @"^(\d+)[\s,;:/]+([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$");
-            if (placeAndServer.Success) return new Target { PlaceId = long.Parse(placeAndServer.Groups[1].Value), ServerId = placeAndServer.Groups[2].Value };
+            if (placeAndServer.Success)
+            {
+                if (!long.TryParse(placeAndServer.Groups[1].Value, out id) || id == 0) throw InvalidLink("There's no game with that place ID.");
+                return new Target { PlaceId = id, ServerId = placeAndServer.Groups[2].Value };
+            }
             Guid serverId;
             if (Guid.TryParseExact(text, "D", out serverId)) throw InvalidLink("That's only a server ID. Put the game's place ID in front of it.");
 

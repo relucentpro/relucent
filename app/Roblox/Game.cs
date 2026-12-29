@@ -48,7 +48,7 @@ namespace Relucent
             Target a = Target;
             Target b = other.Target;
             return a.PlaceId == b.PlaceId && a.UserId == b.UserId && a.ServerId == b.ServerId
-                && a.LinkCode == b.LinkCode && a.AccessCode == b.AccessCode && a.ShareCode == b.ShareCode;
+                && a.LinkCode == b.LinkCode && a.AccessCode == b.AccessCode && a.ShareCode == b.ShareCode && a.LaunchData == b.LaunchData;
         }
 
         public Dictionary<string, object> ToJson()
@@ -63,7 +63,8 @@ namespace Relucent
                 { "link", Target.LinkCode },
                 { "access", Target.AccessCode },
                 { "share", Target.ShareCode },
-                { "shareType", Target.ShareType }
+                { "shareType", Target.ShareType },
+                { "launchData", Target.LaunchData }
             };
         }
 
@@ -81,7 +82,8 @@ namespace Relucent
                     LinkCode = Json.GetString(data, "link"),
                     AccessCode = Json.GetString(data, "access"),
                     ShareCode = Json.GetString(data, "share"),
-                    ShareType = Json.GetString(data, "shareType")
+                    ShareType = Json.GetString(data, "shareType"),
+                    LaunchData = Json.GetString(data, "launchData")
                 }
             };
         }
