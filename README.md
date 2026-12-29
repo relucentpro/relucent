@@ -11,9 +11,11 @@ A Windows app that keeps your Roblox accounts in one list and opens as many of t
 - Put every account in the same server
 - Memory saver that slims down the windows you're not looking at
 
-Website and docs: [relucent.pro](https://relucent.pro). Help: [discord.gg/relucent](https://discord.gg/relucent).
+Docs: [relucent.pro/docs](https://relucent.pro/docs). Help: [discord.gg/relucent](https://discord.gg/relucent).
 
-There's no download yet. Until there is one, you can build the app yourself.
+Download it from [relucent.pro](https://relucent.pro). It's one file and there's no installer. Windows may warn you the first time you open it, because the file isn't signed.
+
+The download is built from the code in this repository. You can also build it yourself.
 
 ## Build the app
 
@@ -28,8 +30,6 @@ C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe app\Relucent.csproj
 ```
 
 You get `app\bin\Relucent.exe`. A warning with the code MSB3644 is fine.
-
-Windows may warn you the first time you open it, because the file isn't signed.
 
 ## Where your accounts are
 
