@@ -26,16 +26,16 @@ namespace Relucent
                 if (!File.Exists(file)) continue;
                 try
                 {
-                    Fill(Json.Parse(Encoding.UTF8.GetString(Files.Decrypt(File.ReadAllBytes(file)))));
+                    Fill(Json.Parse(Encoding.UTF8.GetString(Files.Decrypt(Files.Read(file)))));
                     return true;
                 }
                 catch (CryptographicException error)
                 {
-                    Files.Log("Accounts could not be opened: " + error.Message);
+                    Files.Log("Accounts could not be opened", error);
                 }
                 catch (FormatException error)
                 {
-                    Files.Log("Accounts are damaged: " + error.Message);
+                    Files.Log("Accounts are damaged", error);
                 }
             }
             if (!File.Exists(path)) return true;
@@ -51,7 +51,7 @@ namespace Relucent
                 { "groups", Groups.Select(ToJson).ToList() },
                 { "accounts", Accounts.Select(ToJson).ToList() }
             };
-            Files.Write(path, Files.Encrypt(Encoding.UTF8.GetBytes(Json.Serialize(data))));
+            Files.Write(path, Files.Encrypt(Encoding.UTF8.GetBytes(Json.Serialize(data))), true);
             UpdateGroupCounts();
             if (Changed != null) Changed();
         }

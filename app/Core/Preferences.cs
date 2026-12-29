@@ -92,7 +92,9 @@ namespace Relucent
             Animations = Json.GetBool(data, "motion");
             Width = Math.Max(MinWidth, Json.GetLong(data, "width"));
             Height = Math.Max(MinHeight, Json.GetLong(data, "height"));
-            foreach (object game in Json.GetList(data, "recent")) Recent.Add(Game.FromJson(game));
+            Recent.Clear();
+            Recent.AddRange(Files.DecryptList(Json.Get(data, "recent")).Select(Game.FromJson));
+            Save();
         }
 
         public static void Save()
@@ -110,9 +112,9 @@ namespace Relucent
                 { "motion", Animations },
                 { "width", (long)Width },
                 { "height", (long)Height },
-                { "recent", Recent.Select(g => g.ToJson()).ToList() }
+                { "recent", Files.EncryptList(Recent.Select(g => g.ToJson())) }
             };
-            Files.Write(Files.GetPath(FileName), Encoding.UTF8.GetBytes(Json.Serialize(data)));
+            Files.TryWrite(Files.GetPath(FileName), Encoding.UTF8.GetBytes(Json.Serialize(data)));
         }
 
         public static void AddRecent(Game game)
