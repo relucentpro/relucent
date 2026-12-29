@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text;
 using System.Windows.Media;
 
@@ -109,7 +110,7 @@ namespace Relucent
 
         public string Initial
         {
-            get { return Title == "" ? "" : Title.Substring(0, 1).ToUpper(); }
+            get { return StringInfo.GetNextTextElement(Title).ToUpper(); }
         }
 
         public string Subtitle

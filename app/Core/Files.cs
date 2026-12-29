@@ -48,6 +48,22 @@ namespace Relucent
             else File.Move(temporary, path);
         }
 
+        public static void TryWrite(string path, byte[] bytes)
+        {
+            try
+            {
+                Write(path, bytes);
+            }
+            catch (IOException error)
+            {
+                Log(Path.GetFileName(path) + " wasn't saved: " + error.Message);
+            }
+            catch (UnauthorizedAccessException error)
+            {
+                Log(Path.GetFileName(path) + " wasn't saved: " + error.Message);
+            }
+        }
+
         public static byte[] Encrypt(byte[] data)
         {
             return ProtectedData.Protect(data, Entropy, DataProtectionScope.CurrentUser);
