@@ -1,0 +1,79 @@
+# Relucent
+
+A Windows app that keeps your Roblox accounts in one list and opens as many of them as you want, side by side.
+
+![The accounts page](screenshot.png)
+
+*The accounts in the picture are made up.*
+
+- Sign in on Roblox's own login page, or paste a cookie
+- Sort accounts into groups and launch a whole group at once
+- Put every account in the same server
+- Memory saver that slims down the windows you're not looking at
+
+Website and docs: [relucent.pro](https://relucent.pro). Help: [discord.gg/relucent](https://discord.gg/relucent).
+
+There's no download yet. Until there is one, you can build the app yourself.
+
+## Build the app
+
+You need Windows 11 and Roblox from roblox.com. There's nothing to install for the build, because the compiler comes with Windows and the app uses no packages.
+
+1. Download this repository (Code > Download ZIP) and unzip it.
+2. Open PowerShell in that folder.
+3. Run:
+
+```powershell
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe app\Relucent.csproj
+```
+
+You get `app\bin\Relucent.exe`. A warning with the code MSB3644 is fine.
+
+Windows may warn you the first time you open it, because the file isn't signed.
+
+## Where your accounts are
+
+Everything is in `%LOCALAPPDATA%\Relucent` on your PC:
+
+| File | What's in it |
+| --- | --- |
+| `accounts.dat` | Your accounts and their sign-in cookies, encrypted for your Windows login |
+| `accounts.dat.old` | The previous version of that file, encrypted the same way |
+| `settings.json` | Your settings and the games you used last |
+| `open.json` | Which Roblox windows belong to which account |
+| `undo.json` | Your own Roblox settings, so they can be put back |
+| `pictures` | Avatars and game icons |
+| `browser` | The sign-in window's temporary data, deleted when you're done with it |
+| `relucent.log` | Errors, for when something breaks |
+
+Relucent never sees your password. You type it on Roblox's page and Relucent keeps the cookie Roblox hands out afterwards.
+
+The encryption is the one built into Windows (DPAPI). It makes the file useless on another PC. It doesn't stop a program that already runs on your PC under your login.
+
+Never send anyone your cookie or that folder, not even someone who says they're helping you with Relucent.
+
+## What it connects to
+
+The app talks to `roblox.com` and loads pictures from `rbxcdn.com`. There's no Relucent server, no account and no tracking in it. The Discord button opens your normal browser.
+
+If you want to check that yourself:
+
+| Look at | For |
+| --- | --- |
+| `app/Roblox/Api.cs` | Every request the app sends itself |
+| `app/Core/AccountStore.cs`, `app/Core/Files.cs` | How accounts are saved and encrypted |
+| `app/Browser/BrowserWindow.xaml.cs` | The sign-in window |
+| `app/Roblox/Launcher.cs`, `app/Roblox/MultiInstance.cs` | How Roblox gets opened more than once |
+| `app/Roblox/RobloxSettings.cs` | The Roblox settings the memory saver changes and puts back |
+
+## What it does to Roblox
+
+Relucent doesn't change Roblox's program files and doesn't put anything inside the game. It only opens a copy that is still signed by Roblox. If another program changed yours, Relucent skips that copy.
+
+Roblox doesn't officially support having several windows open, so use it at your own risk. Some games also have their own rules about alts.
+
+## License
+
+You can use, change and share Relucent for free, as long as you don't make money with it and you keep the copyright notice. Selling it, or anything built from it, isn't allowed. The full terms are in [LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0).
+
+Relucent is not made by, connected to or endorsed by Roblox.
