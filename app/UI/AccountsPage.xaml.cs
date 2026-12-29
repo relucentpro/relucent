@@ -187,6 +187,7 @@ namespace Relucent
             string untouched = accounts.Count == 1 ? "account itself isn't" : "accounts themselves aren't";
             if (!await Shell.Confirm("Remove " + name + "?", "This deletes the saved sign-in from this PC. The Roblox " + untouched + " touched.", "Remove", true)) return;
             Launcher.Remove(accounts);
+            BrowserWindow.CloseFor(accounts);
             CloseAll(accounts);
             AccountStore.Remove(accounts);
         }
