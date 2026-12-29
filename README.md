@@ -68,7 +68,12 @@ If you want to check that yourself:
 
 ## What it does to Roblox
 
-Relucent doesn't change Roblox's program files and doesn't put anything inside the game. It only opens a copy that is still signed by Roblox. If another program changed yours, Relucent skips that copy.
+Relucent doesn't change Roblox's program files and doesn't put anything inside the running game. What it does touch, and only while the memory saver is on:
+
+- Your Roblox settings file. Frame rate, graphics quality and window size get changed while an account starts, then yours are put back.
+- Roblox's own folder. With "Lowest graphics" on, Relucent writes a small settings file there, `ClientSettings\ClientAppSettings.json`, while an account starts, and removes it afterwards. If you already have that file, you get your version back.
+
+It only opens a copy of Roblox where every program file is signed by Roblox, or by Microsoft for the parts Roblox takes from there. If another program changed yours, Relucent skips that copy.
 
 Roblox doesn't officially support having several windows open, so use it at your own risk. Some games also have their own rules about alts.
 
